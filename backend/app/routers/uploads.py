@@ -1,5 +1,6 @@
 import io
 import os
+import shutil
 import uuid
 import logging
 from typing import List
@@ -49,24 +50,43 @@ async def upload_folder(
             continue
 
         if ext == ".heic":
-            # Handle HEIC conversion
+            # Stream HEIC to a temp file on disk, convert from disk to JPEG, then upload & clean up
             try:
-                content = await file.read()
-                if not content:
-                    continue
-                img = Image.open(io.BytesIO(content))
-                img = img.convert("RGB")
-                out_buffer = io.BytesIO()
-                img.save(out_buffer, format="JPEG", quality=90)
-                jpeg_bytes = out_buffer.getvalue()
+                upload_dir = storage_service.get_upload_dir(upload_id)
+                temp_heic_path = upload_dir / f"temp_{uuid.uuid4().hex}.heic"
                 
+                # Stream uploaded HEIC in 64KB chunks directly to disk
+                with open(temp_heic_path, "wb") as f_out:
+                    shutil.copyfileobj(file.file, f_out, length=65536)
+
                 base_name = os.path.splitext(os.path.basename(filename))[0]
                 storage_filename = f"{base_name}_{uuid.uuid4().hex[:6]}.jpg"
-                content_type = "image/jpeg"
-                storage_key = storage_service.save_bytes(upload_id, storage_filename, jpeg_bytes, content_type)
-                size_bytes = len(jpeg_bytes)
+                target_jpeg_path = upload_dir / storage_filename
 
-                del img, out_buffer, content, jpeg_bytes
+                # Open and convert to JPEG directly from disk without loading full raw file in Python RAM
+                with Image.open(temp_heic_path) as img:
+                    rgb_img = img.convert("RGB")
+                    rgb_img.save(target_jpeg_path, format="JPEG", quality=90)
+
+                # Delete temporary HEIC file immediately
+                temp_heic_path.unlink(missing_ok=True)
+
+                size_bytes = target_jpeg_path.stat().st_size
+                storage_key = f"{upload_id}/{storage_filename}"
+                content_type = "image/jpeg"
+
+                # Stream converted JPEG from disk to Cloudflare R2
+                if storage_service.is_cloud:
+                    try:
+                        storage_service.s3_client.upload_file(
+                            Filename=str(target_jpeg_path),
+                            Bucket=storage_service.bucket_name,
+                            Key=storage_key,
+                            ExtraArgs={"ContentType": content_type}
+                        )
+                        logger.debug(f"Streamed converted {storage_key} to Cloudflare R2.")
+                    except Exception as e:
+                        logger.error(f"Failed to stream {storage_key} to R2: {e}")
             except Exception as e:
                 logger.error(f"Failed HEIC conversion for {filename}: {e}")
                 continue

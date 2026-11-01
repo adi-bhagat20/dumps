@@ -105,6 +105,7 @@ def detect_faces_in_image(photo_key: str, image_path: Path) -> List[DetectedFace
         img_resized = cv2.resize(img, (new_w, new_h))
         del img  # Immediately free raw high-res bitmap (up to 60MB) before ONNX inference
     else:
+        scale = 1.0
         img_resized = img
 
     raw_faces = model.get(img_resized)

@@ -16,7 +16,7 @@ This document logs all critical architectural pitfalls, system hurdles, and secu
   - **Pre-signed URLs:** Images and face crop thumbnails are served directly from Cloudflare's global edge network via pre-signed URLs, bypassing server load.
 * **⚖️ Trade-offs & Accepted Limitations:**
   - **External Dependency & Dual-Write Risk:** Decoupling metadata in MongoDB Atlas and file binaries in Cloudflare R2 introduces dual-write complexity. An upload or deletion could theoretically succeed in R2 but fail in MongoDB (or vice-versa), requiring eventual consistency or compensation logic.
-  - **Pre-signed URL Expiration:** Pre-signed URLs are time-limited (1-hour TTL). If a user leaves their browser gallery open for hours without refreshing, image requests will eventually return expired 403 Forbidden links until the page is reloaded.
+  - **Pre-signed URL Expiration:** Pre-signed URLs are time-limited (24-hour TTL, 86,400 seconds). This ensures users can keep their gallery tab open without encountering expired links, perfectly matching the 24-hour privacy lifecycle of the photos.
 
 ---
 
@@ -28,8 +28,8 @@ This document logs all critical architectural pitfalls, system hurdles, and secu
   1. **Missing CA Certificates:** Minimal container base images (`python:3.12-slim`) do not package system root certificate authorities (`ca-certificates`) by default, so Python's OpenSSL could not verify MongoDB Atlas's Let's Encrypt / DigiCert certificates.
   2. **Dynamic Cloud IP Blocking:** MongoDB Atlas firewall drops connections with a TLS alert if the connecting client's IP is not whitelisted. Cloud platforms (Render) assign dynamic IP addresses that change on every deployment.
 * **The Solution:**
-  - Added `ca-certificates` to `apt-get install` in the [Dockerfile](file:///d:/projects/dumps/backend/Dockerfile).
-  - Explicitly passed `certifi.where()` as `tlsCAFile` to the `AsyncIOMotorClient` in [database.py](file:///d:/projects/dumps/backend/app/database.py).
+  - Added `ca-certificates` to `apt-get install` in the [Dockerfile](./backend/Dockerfile).
+  - Explicitly passed `certifi.where()` as `tlsCAFile` to the `AsyncIOMotorClient` in [database.py](./backend/app/database.py).
   - Added `0.0.0.0/0` (Allow Access from Anywhere) in MongoDB Atlas Network Access.
 * **⚖️ Trade-offs & Accepted Limitations:**
   - **Permissive Network Access (`0.0.0.0/0`):** Because Render dynamically cycles container IP addresses across multiple data centers on each deploy, we could not whitelist a static IP range in MongoDB Atlas. We had to allow `0.0.0.0/0`, shifting the entire security perimeter onto strong database password credentials and connection string privacy rather than network-level IP isolation.
@@ -48,7 +48,7 @@ This document logs all critical architectural pitfalls, system hurdles, and secu
   5. **Uncompressed High-Res Bitmaps in Scope:** Full-resolution 12MP–48MP smartphone photos decoded via `cv2.imread` allocated 40–80 MB raw bitmaps that lingered in scope alongside ONNX tensors during face detection.
   6. **Linux glibc Arena Allocation:** On shared 32–64 core cloud hosts, Debian's glibc creates up to 512 memory arenas (`8 * cores`), accumulating hundreds of megabytes of unreclaimed thread-local heap caches.
 * **The Solution:**
-  - **Prune Unused Heavy Weights (90% Model Reduction):** Explicitly deleted `1k3d68.onnx` (137 MB), `2d106det.onnx` (4.8 MB), and `genderage.onnx` (1.2 MB) during `docker build` and via runtime pre-flight checks in [face_pipeline.py](file:///d:/projects/dumps/backend/app/services/face_pipeline.py). The container now only retains `det_500m.onnx` (2.4 MB) and `w600k_mbf.onnx` (13 MB), dropping model footprint from **158 MB to 15.4 MB**.
+  - **Prune Unused Heavy Weights (90% Model Reduction):** Explicitly deleted `1k3d68.onnx` (137 MB), `2d106det.onnx` (4.8 MB), and `genderage.onnx` (1.2 MB) during `docker build` and via runtime pre-flight checks in [face_pipeline.py](./backend/app/services/face_pipeline.py). The container now only retains `det_500m.onnx` (2.4 MB) and `w600k_mbf.onnx` (13 MB), dropping model footprint from **158 MB to 15.4 MB**.
   - **Strict Single-Thread & Zero-Arena Execution:** Passed custom `SessionOptions` to ONNX:
     `sess_options.intra_op_num_threads = 1`
     `sess_options.inter_op_num_threads = 1`

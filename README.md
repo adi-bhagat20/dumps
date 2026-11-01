@@ -127,12 +127,18 @@ Stage 4 — Prominent-Face Assignment
 The backend is configured via a `.env` file in the `backend/` directory. If no `.env` is provided, the defaults below are used:
 
 ```env
-# Database — currently points to local MongoDB
-MONGO_URI=mongodb://localhost:27017
+# Database — MongoDB Atlas (SRV) or local MongoDB
+MONGO_URI=mongodb+srv://<username>:<password>@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority
 DB_NAME=dumps_db
 
-# Storage — local disk path
+# Storage — local disk path (fallback if R2 is not configured)
 STORAGE_PATH=./storage
+
+# Cloudflare R2 / S3 Object Storage (Zero-egress cloud storage)
+R2_ACCESS_KEY_ID=<your_r2_access_key_id>
+R2_SECRET_ACCESS_KEY=<your_r2_secret_access_key>
+R2_ENDPOINT_URL=https://<account_id>.r2.cloudflarestorage.com
+R2_BUCKET_NAME=dumps-photos
 
 # ML tuning parameters
 DBSCAN_EPS=0.35
@@ -188,7 +194,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173) in your browser.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ---
 
@@ -211,6 +217,10 @@ dumps/
 ├── backend/
 │   ├── Dockerfile
 │   ├── requirements.txt
+│   ├── .env.example              # Sample environment variables (Atlas + R2)
+│   ├── test_atlas.py             # MongoDB Atlas connection diagnostic tool
+│   ├── test_r2.py                # Cloudflare R2 storage diagnostic tool
+│   ├── test_e2e.py               # End-to-end pipeline smoke test
 │   └── app/
 │       ├── main.py               # FastAPI app setup, lifespan, CORS, mounts
 │       ├── config.py             # Pydantic settings (reads from .env)
@@ -247,6 +257,7 @@ dumps/
 │       └── lib/
 │           └── api.js            # API client functions
 ├── memory-measure.py             # Utility: profile InsightFace RAM at startup
+├── PITFALLS.md                   # Engineering hurdles, RAM limits & architecture log
 └── README.md
 ```
 
@@ -296,7 +307,7 @@ python memory-measure.py
 
 ## ⚠️ Architectural Pitfalls & Engineering Log
 
-All critical technical hurdles, container memory constraints (Render 512MB RAM OOM), SSL/TLS handshake fixes, and architectural decisions encountered during cloud migration are documented in detail in [PITFALLS.md](file:///d:/projects/dumps/PITFALLS.md).
+All critical technical hurdles, container memory constraints (Render 512MB RAM OOM), SSL/TLS handshake fixes, and architectural decisions encountered during cloud migration are documented in detail in [PITFALLS.md](./PITFALLS.md).
 
 ---
 
