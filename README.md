@@ -17,8 +17,8 @@ DUMPS is a full-stack AI-powered web application built for events, weddings, and
 | 🤖 **AI Face Clustering** | 4-stage ML pipeline: Detect → Dedupe → Cluster → Assign |
 | 📡 **Real-Time Progress** | Live counter pushed via Server-Sent Events (SSE) — no polling |
 | 🖼️ **Per-Person Gallery** | View a photo gallery for any detected person |
-| 📦 **Zip Downloads** | Streaming zip generation per person or the "Unsorted" bucket |
-| 🔒 **Privacy-First** | All photos auto-expire and are deleted after 24 hours |
+| 📦 **Zip Downloads** | In-memory zip generation per person or the "Unsorted" bucket (chunked streaming planned) |
+| 🔒 **Privacy-First** | 24-hour photo lifecycle (automated TTL cleanup tracked in [NEXTSTEPS.md](./NEXTSTEPS.md)) |
 
 ---
 
@@ -237,6 +237,7 @@ dumps/
 │       └── workers/
 │           └── process_job.py    # Async background task + SSE broadcasting
 ├── frontend/
+│   ├── .env.example              # Sample frontend environment variables (API URL)
 │   ├── index.html
 │   ├── vite.config.js
 │   ├── vercel.json               # Vercel deployment config (ready)
@@ -258,6 +259,7 @@ dumps/
 │           └── api.js            # API client functions
 ├── memory-measure.py             # Utility: profile InsightFace RAM at startup
 ├── PITFALLS.md                   # Engineering hurdles, RAM limits & architecture log
+├── NEXTSTEPS.md                  # Production evolution roadmap & interview checklist
 └── README.md
 ```
 
@@ -315,13 +317,15 @@ All critical technical hurdles, container memory constraints (Render 512MB RAM O
 
 ### Completed Milestones
 - [x] **🗄️ MongoDB Atlas Migration:** Replaced local MongoDB with managed MongoDB Atlas SRV (`mongodb+srv://...`), complete with automated fail-fast startup ping verification and `/api/health` probing.
-- [x] **☁️ Cloud Object Storage (Cloudflare R2):** Replaced local disk storage with Cloudflare R2 (S3-compatible, $0 egress fees), utilizing pre-signed URLs for edge image delivery and in-memory streaming zips.
+- [x] **☁️ Cloud Object Storage (Cloudflare R2):** Replaced local disk storage with Cloudflare R2 (S3-compatible, $0 egress fees), utilizing pre-signed URLs for edge image delivery and in-memory zip archives.
 - [x] **🚀 Cloud Backend Deployment (Render):** Dockerized backend live on Render (`https://dumps-api.onrender.com`) with pre-baked ONNX weights, single-threaded CPU memory limits, and lazy model loading.
 - [x] **🌐 Frontend Cloud Deployment (Vercel):** React frontend configured with dynamic `VITE_API_BASE_URL` support for zero-config global deployment.
 
 ---
 
 ### 🔮 Future Scope & Planned Enhancements
+
+> 📋 For the full production engineering checklist and interview speaking points, see **[NEXTSTEPS.md](./NEXTSTEPS.md)**.
 
 #### 1. 👤 Role-Based Authentication & Stateful User Dashboards
 * **Stateful User Experience:** Transition from the current anonymous/stateless single-session workflow to a fully persistent, stateful application.
